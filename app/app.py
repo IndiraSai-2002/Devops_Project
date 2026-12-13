@@ -1,4 +1,4 @@
-from flask import Flask, jsonify, render_template
+from flask import Flask, jsonify
 
 app = Flask(__name__)
 
@@ -7,7 +7,7 @@ APP_VERSION = "1.0.0"
 
 @app.get("/")
 def home():
-    return render_template("index.html")
+    return "<h1>DevOps Demo Application</h1><p>The Flask application is running.</p>"
 
 
 @app.get("/health")

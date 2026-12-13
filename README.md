@@ -2,7 +2,7 @@
 
 A beginner-friendly example of a Flask application moving from source code to a tested Docker image and a three-replica Kubernetes deployment. The local learning path uses Minikube. Terraform examples introduce local state and a deliberately small AWS ECR resource.
 
-> **AWS cost and safety:** Do not run `terraform apply` in `terraform/aws` until you have reviewed the AWS charges, selected the right account and region, and approved the spend. ECR storage and data transfer can incur charges. This starter does not create EC2, VPC, or EKS resources. Those need an explicit design and cost review; EKS in particular has ongoing control-plane and worker-node costs.
+> **AWS cost and safety:** The Terraform examples can create billable ECR, VPC, EKS, IAM, and EC2 resources. Review current regional costs, the selected account/region, and the Terraform plan, and get explicit approval before running `terraform apply`. No AWS infrastructure has been provisioned for this project.
 
 ## Architecture
 
@@ -78,33 +78,26 @@ curl http://127.0.0.1:5000/version
 
 `/` is the welcome page; `/health` reports whether the app responds; `/version` identifies the running version. Stop the server with Ctrl+C. `requirements.txt` contains runtime dependencies; `requirements-dev.txt` adds test-only dependencies.
 
-The home page displays the delivery flow and checks `/health` and `/version` in the browser. The diagram describes the intended pipeline; it does not claim that Jenkins, Docker Hub, or Kubernetes are running. Flask maps each URL to a Python function, and `jsonify` returns machine-readable JSON. The tests use Flask's in-process test client, so no separate web server is needed to test route behavior.
+The home route demonstrates the Flask service; the delivery workflow is implemented in `Jenkinsfile`, Docker, Kubernetes, and Terraform configuration. Flask maps each URL to a Python function, and `jsonify` returns machine-readable JSON. The tests use Flask's in-process test client, so no separate web server is needed to test route behavior.
 
 ## Phase 2 — Git and GitHub
 
-The project-scoped Git repository has been initialized locally; it has no commits or remote yet. Run these commands **from this project directory**:
+This project is already a Git repository on `main` and is published at <https://github.com/IndiraSai-2002/Devops_Project>. To inspect the history in this workspace:
 
 ```bash
 cd "/mnt/c/Users/Admin/Desktop/DevOps ProjectE2E"
 git status
-git add .
-git status
-git commit -m "Create Flask DevOps demo application"
 git log --oneline
 ```
 
-`git status` shows changed/untracked files; `add` stages selected changes; `commit` records a snapshot; `log` shows recorded commits. Review `git status` before every commit.
-
-Create an empty GitHub repository in your own account, then use its URL:
+To start with a fresh clone instead, use:
 
 ```bash
-git remote add origin https://github.com/YOUR_GITHUB_USER/devops-flask-cicd.git
-git remote -v
-git push -u origin main
-git pull --ff-only
+git clone https://github.com/IndiraSai-2002/Devops_Project.git
+cd Devops_Project
 ```
 
-Replace the example owner/repository with yours. GitHub may ask you to authenticate using its browser flow or a token; never paste a token into source code or commit it. `push` sends local commits to the remote; `pull --ff-only` fetches and applies remote updates only if no merge is needed.
+`git status` shows changed/untracked files; `add` stages selected changes; `commit` records a snapshot; `log` shows recorded commits. Review `git status` before every commit. `push` sends local commits to GitHub; `pull --ff-only` fetches and applies remote updates only if no merge is needed. GitHub may ask you to authenticate using its browser flow or credential manager; never paste a token into source code or commit it.
 
 Branch and merge practice:
 
