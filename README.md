@@ -2,6 +2,8 @@
 
 A beginner-friendly example of a Flask application moving from source code to a tested Docker image and a three-replica Kubernetes deployment. The local learning path uses Minikube. Terraform examples introduce local state and a deliberately small AWS ECR resource.
 
+**Suggested GitHub repository description:** End-to-end DevOps learning project with Jenkins CI/CD, Docker, Kubernetes, Terraform, Prometheus, Grafana, and automated security scanning.
+
 > **AWS cost and safety:** The Terraform examples can create billable ECR, VPC, EKS, IAM, and EC2 resources. Review current regional costs, the selected account/region, and the Terraform plan, and get explicit approval before running `terraform apply`. No AWS infrastructure has been provisioned for this project.
 
 ## Architecture
@@ -10,11 +12,20 @@ A beginner-friendly example of a Flask application moving from source code to a 
 flowchart LR
     Dev[Developer] -->|push| GH[GitHub repository]
     GH -->|SCM polling| J[Jenkins pipeline]
-    J -->|install and test| T[pytest]
-    T -->|build and push| DH[Docker Hub]
-    DH -->|versioned image| K[Kubernetes on Minikube]
+    J --> C[Checkout]
+    C --> T[pytest]
+    T --> PA[pip-audit]
+    PA --> FS[Trivy source scan]
+    FS --> B[Build versioned image]
+    B --> IS[Trivy image scan]
+    IS --> DH[Docker Hub]
+    DH -->|approved image| K[Kubernetes on Minikube]
+    K -->|rollout status| J
+    K -->|rollback on failure| K
     K -->|Service| User[Local browser]
-    TF[Terraform] -->|later, after cost approval| AWS[AWS ECR starter]
+    K -->|/metrics| P[Prometheus]
+    P --> G[Grafana dashboard]
+    TF[Terraform] -. after cost approval .-> AWS[AWS ECR and EKS options]
 ```
 
 See [docs/architecture.md](docs/architecture.md) for the component descriptions and data flow.
@@ -26,7 +37,7 @@ app/                    Flask app and HTTP endpoints
 tests/                  pytest unit tests
 Dockerfile              Container image definition
 Jenkinsfile             CI/CD pipeline
-k8s/                    Kubernetes Deployment and Service
+k8s/                    Kubernetes, Prometheus, and Grafana manifests
 terraform/local/        Safe local Terraform learning example
 terraform/aws/          Optional ECR repository configuration
 terraform/aws-eks/      Optional VPC, EKS, IAM, and EC2 worker configuration
@@ -78,7 +89,7 @@ curl http://127.0.0.1:5000/api/info
 curl http://127.0.0.1:5000/api/diagnostics
 ```
 
-`/` is the Release Inspector: it reads live runtime data from the app's API. `/health` reports whether the app responds; `/version` identifies the release; `/api/info` returns the app version, environment, instance hostname, and Python version; `/api/diagnostics` returns process uptime and requests served by that process. Set `APP_VERSION` and `APP_ENV` to change the reported release and environment. Stop the server with Ctrl+C. `requirements.txt` contains runtime dependencies; `requirements-dev.txt` adds test-only dependencies.
+`/` is the Release Inspector: it reads live runtime data from the app's API. `/health` reports whether the app responds; `/version` identifies the release; `/api/info` returns the app version, environment, instance hostname, and Python version; `/api/diagnostics` returns process uptime and requests served by that process. Set `APP_VERSION` and `APP_ENV` to change the reported release and environment. Stop the server with Ctrl+C. `requirements.txt` contains runtime dependencies; `requirements-dev.txt` adds test and dependency-audit tools.
 
 The delivery workflow is implemented in `Jenkinsfile`, Docker, Kubernetes, and Terraform configuration. The Jenkins build number is passed into the Docker image as `APP_VERSION`. Flask maps each URL to a Python function, and `jsonify` returns machine-readable JSON. The tests use Flask's in-process test client, so no separate web server is needed to test route behavior.
 
@@ -148,7 +159,7 @@ Use a Docker Hub access token when prompted; don't put it on the command line or
 
 ## Phase 4 — Jenkins
 
-Install Jenkins using the current official Ubuntu instructions: <https://www.jenkins.io/doc/book/installing/linux/>. A local WSL Jenkins service must be able to access the Docker daemon and Minikube cluster; configure this deliberately rather than running Jenkins as root. The Jenkins agent also needs `python3`, `python3-venv`, Docker CLI, Git, and `kubectl`.
+Install Jenkins using the current official Ubuntu instructions: <https://www.jenkins.io/doc/book/installing/linux/>. A local WSL Jenkins service must be able to access the Docker daemon and Minikube cluster; configure this deliberately rather than running Jenkins as root. The Jenkins agent also needs `python3`, `python3-venv`, Docker CLI, Git, `kubectl`, and Trivy.
 
 1. In Jenkins, create a Pipeline job and point it at this GitHub repository. Select **Pipeline script from SCM**, Git, and the repository URL.
 2. Edit `DOCKERHUB_NAMESPACE` near the top of `Jenkinsfile` to your Docker Hub username.
@@ -157,9 +168,9 @@ Install Jenkins using the current official Ubuntu instructions: <https://www.jen
 5. Configure `kubectl` for the Jenkins service account to reach the intended Minikube cluster; test `kubectl get nodes` as that account before running a deployment job.
 6. Run the job once manually. The Jenkinsfile polls SCM every two minutes; polling avoids requiring GitHub to reach a private/local WSL network. A public webhook can replace polling if you later provide a securely reachable Jenkins endpoint.
 
-Pipeline stages are checkout, dependency installation, unit tests, image build, Docker Hub push, and Minikube deployment. Image tags include the Jenkins build number plus `latest`; the immutable build-number tag is used for deployment. Credentials are injected only into the steps that need them, not stored in the repository.
+Pipeline stages are checkout, dependency installation, unit tests, Python dependency audit, Trivy source scan, image build, Trivy image scan, Docker Hub push, and Minikube deployment. Image tags include the Jenkins build number plus `latest`; the immutable build-number tag is used for deployment. Credentials are injected only into the steps that need them, not stored in the repository. Install Trivy on the agent and allow it to download its vulnerability database. HIGH or CRITICAL findings fail the build before the image is pushed; scan reports are archived with the build. If a rollout fails and an earlier revision exists, Jenkins restores that revision and still marks the build failed.
 
-If a stage fails, open the Jenkins build's **Console Output** and start with the first failing command. Common causes: missing Python/Docker/kubectl on the agent, Docker socket permission denied, wrong credential ID/token, GitHub access failure, or Jenkins using a different kubeconfig/context.
+If a stage fails, open the Jenkins build's **Console Output** and start with the first failing command. Common causes: missing Python/Docker/kubectl/Trivy on the agent, Docker socket permission denied, wrong credential ID/token, GitHub access failure, or Jenkins using a different kubeconfig/context.
 
 ## Phase 5 — Kubernetes with Minikube
 
@@ -180,7 +191,7 @@ kubectl rollout status deployment/devops-flask
 minikube service devops-flask --url
 ```
 
-Open the URL printed by Minikube. Keep the command running if it creates a tunnel. The Deployment keeps three replicas running and uses readiness/liveness HTTP probes and CPU/memory requests and limits. The Service selects pods by the shared `app: devops-flask` label.
+Open the URL printed by Minikube. Keep the command running if it creates a tunnel. The Deployment keeps three replicas running, exposes internal Prometheus metrics, and uses readiness/liveness HTTP probes and CPU/memory requests and limits. The Service selects pods by the shared `app: devops-flask` label.
 
 Practice inspection and operations:
 
@@ -200,6 +211,33 @@ kubectl delete -f k8s/deployment.yaml
 Replace `POD_NAME` and image tags with real values. `get` lists resources, `describe` shows events and configuration, `logs` shows container output, `scale` changes replica count, `set image` triggers a rolling update, `rollout undo` rolls back, and `delete` removes resources declared in a manifest.
 
 For `CrashLoopBackOff`, inspect `describe` events and `logs` (including `kubectl logs POD_NAME --previous`); check the startup command, port, and probes. For `ImagePullBackOff`, check image name/tag, registry visibility, and pull credentials. Don't delete pods before collecting events/logs.
+
+## Monitoring with Prometheus and Grafana
+
+The Flask app exposes Prometheus counters and latency histograms at `/metrics`. Keep this endpoint internal to the cluster; the example monitoring setup discovers the app's endpoints in the `default` namespace and grants Prometheus read-only access to endpoint, pod, and service metadata in that namespace.
+
+After deploying the app, deploy the local demo monitoring stack. Set a strong Grafana password in the shell without committing it:
+
+```bash
+read -rsp "Grafana admin password: " GRAFANA_ADMIN_PASSWORD
+echo
+export GRAFANA_ADMIN_PASSWORD
+bash scripts/deploy-monitoring.sh
+unset GRAFANA_ADMIN_PASSWORD
+kubectl port-forward -n devops-monitoring service/grafana 3000:3000
+```
+
+Open `http://127.0.0.1:3000`, sign in as `admin` with the password you entered, and select the provisioned **DevOps Flask** dashboard. It shows request rate, p95 latency, and request status counts. Use `kubectl port-forward -n devops-monitoring service/prometheus 9090:9090` to inspect Prometheus targets. These demo manifests use ephemeral Prometheus storage and are not a production monitoring design. Remove them with `kubectl delete -f k8s/monitoring/grafana.yaml` and `kubectl delete -f k8s/monitoring/prometheus.yaml` when finished.
+
+To demonstrate a safe rolling update followed by rollback, deploy a different, known-good image tag in a test cluster:
+
+```bash
+bash scripts/demo-kubernetes-rollback.sh devops-flask flask-app YOUR_DOCKERHUB_USER/devops-flask:ANOTHER_KNOWN_GOOD_TAG
+kubectl rollout history deployment/devops-flask
+kubectl get pods
+```
+
+The script requires a different tag, waits for the new rollout to succeed, then undoes that revision and waits for the previous one to become ready. Use only a development cluster where you are authorized to change the deployment.
 
 ## Phase 6 — Terraform fundamentals
 
@@ -338,17 +376,25 @@ See [docs/troubleshooting.md](docs/troubleshooting.md) for common local, Docker,
 - **What do ECR and EKS provide?** ECR stores container images; EKS provides a managed Kubernetes control plane and connects it to worker capacity.
 - **Why review an AWS plan and costs before applying?** Cloud resources can incur ongoing charges; the plan and pricing review help catch unexpected resources before creation.
 
-## Screenshots checklist for your portfolio
+## Execution evidence and portfolio screenshots
 
-- Passing pytest output and the three HTTP endpoints.
-- Docker image and running container with health/log output.
-- Jenkins successful pipeline stages (hide credential values).
-- Three Ready Kubernetes pods and the working Service URL.
-- Terraform local `plan` and output; redact account IDs and any sensitive values in AWS screenshots.
+Capture real results from your own successful runs and save them in `docs/screenshots/`. Recommended evidence:
+
+- [Local Release Inspector screenshot](docs/screenshots/release-inspector-local.png), plus passing pytest output and successful `/health` and `/metrics` responses.
+- Jenkins stage view showing tests, both security scans, image push, and deployment.
+- Kubernetes pods ready after rollout, Grafana dashboard with live metrics, and `kubectl rollout history` before/after the rollback demo.
+
+![Release Inspector reporting a healthy local Flask process](docs/screenshots/release-inspector-local.png)
+
+Never include tokens, passwords, private repository data, or cloud account identifiers. The screenshots and video must come from actual runs; this workspace does not include a running Jenkins or Minikube instance to produce those infrastructure captures.
+
+**Demo video:** Record the running Release Inspector and/or the infrastructure stages from your own environment. Keep the clip short, show real results, and do not expose credentials.
 
 ## Current limitations
 
 - GitHub repository creation/push requires your GitHub account and repository URL.
+- Apply the suggested repository description in the GitHub repository's **Settings → General → Description**; repository metadata cannot be changed from this local workspace.
 - Docker Hub push requires your account and Jenkins credential setup.
-- Jenkins-to-Minikube deployment requires the Jenkins service account to have working cluster access.
+- Jenkins-to-Minikube deployment requires the Jenkins service account to have working cluster access and Trivy to be installed on its agent.
+- Monitoring and rollback demonstrations require a running Kubernetes cluster and a second known-good image tag.
 - AWS ECR is only a Terraform starter; EC2/VPC/EKS are explained but intentionally not provisioned or configured until cloud costs and architecture are approved.

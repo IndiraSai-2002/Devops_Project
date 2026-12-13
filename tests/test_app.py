@@ -18,6 +18,18 @@ def test_health_endpoint_returns_healthy_status():
     assert response.get_json() == {"status": "healthy"}
 
 
+def test_metrics_endpoint_exposes_request_metrics():
+    client = app.test_client()
+    client.get("/health")
+
+    response = client.get("/metrics")
+
+    assert response.status_code == 200
+    assert response.mimetype == "text/plain"
+    assert b'devops_flask_http_requests_total{endpoint="health"' in response.data
+    assert b"devops_flask_http_request_duration_seconds" in response.data
+
+
 def test_version_endpoint_uses_release_environment_variable(monkeypatch):
     monkeypatch.setenv("APP_VERSION", "build-42")
 

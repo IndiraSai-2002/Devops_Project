@@ -38,6 +38,26 @@ pipeline {
             }
         }
 
+        stage('Audit Python dependencies') {
+            steps {
+                sh '.venv/bin/pip-audit --strict --format=json --output=pip-audit.json'
+            }
+        }
+
+        stage('Scan repository') {
+            steps {
+                sh '''
+                    trivy fs \
+                      --scanners vuln,misconfig,secret \
+                      --severity HIGH,CRITICAL \
+                      --exit-code 1 \
+                      --format json \
+                      --output trivy-fs.json \
+                      .
+                '''
+            }
+        }
+
         stage('Build Docker image') {
             steps {
                 sh '''
@@ -46,6 +66,19 @@ pipeline {
                       --tag "$DOCKERHUB_NAMESPACE/devops-flask:$BUILD_NUMBER" \
                       --tag "$DOCKERHUB_NAMESPACE/devops-flask:latest" \
                       .
+                '''
+            }
+        }
+
+        stage('Scan Docker image') {
+            steps {
+                sh '''
+                    trivy image \
+                      --severity HIGH,CRITICAL \
+                      --exit-code 1 \
+                      --format json \
+                      --output trivy-image.json \
+                      "$DOCKERHUB_NAMESPACE/devops-flask:$BUILD_NUMBER"
                 '''
             }
         }
@@ -73,10 +106,23 @@ pipeline {
         stage('Deploy to Minikube') {
             steps {
                 sh '''
+                    deployment_exists=false
+                    if kubectl get deployment devops-flask >/dev/null 2>&1; then
+                      deployment_exists=true
+                    fi
                     sed "s#your-dockerhub-username/devops-flask:latest#$DOCKERHUB_NAMESPACE/devops-flask:$BUILD_NUMBER#" \
                       k8s/deployment.yaml | kubectl apply -f -
                     kubectl apply -f k8s/service.yaml
-                    kubectl rollout status deployment/devops-flask --timeout=180s
+                    if ! kubectl rollout status deployment/devops-flask --timeout=180s; then
+                      if [ "$deployment_exists" = true ]; then
+                        echo "Deployment rollout failed; restoring the previous revision." >&2
+                        kubectl rollout undo deployment/devops-flask
+                        kubectl rollout status deployment/devops-flask --timeout=180s
+                      else
+                        echo "Initial rollout failed; no previous revision is available to restore." >&2
+                      fi
+                      exit 1
+                    fi
                 '''
             }
         }
@@ -85,6 +131,7 @@ pipeline {
     post {
         always {
             junit testResults: 'junit.xml', allowEmptyResults: true
+            archiveArtifacts artifacts: 'pip-audit.json,trivy-fs.json,trivy-image.json', allowEmptyArchive: true
         }
         success {
             echo 'CI/CD pipeline completed successfully.'
