@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Release Inspector</title>
+    <style>
+      :root {
+        color-scheme: light;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        color: #172b4d;
+        background: #f3f6fa;
+      }
+
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      main { width: min(860px, calc(100% - 32px)); margin: 56px auto; }
+      header { margin-bottom: 28px; }
+      .eyebrow { color: #386da8; font-size: .78rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+      h1 { margin: 8px 0; font-size: clamp(2rem, 5vw, 3rem); letter-spacing: -.04em; }
+      .intro { max-width: 650px; color: #586b83; line-height: 1.65; }
+      .panel { border: 1px solid #dce4ee; border-radius: 14px; background: #fff; padding: 22px; box-shadow: 0 8px 24px rgba(30, 55, 85, .06); }
+      .panel-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      h2 { margin: 0; font-size: 1.1rem; }
+      button { border: 0; border-radius: 8px; background: #205e9b; color: #fff; cursor: pointer; font: inherit; font-size: .88rem; font-weight: 700; padding: 10px 14px; }
+      button:hover { background: #174b7e; }
+      button:disabled { cursor: wait; opacity: .7; }
+      .runtime-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 20px 0 0; }
+      .runtime-item { min-width: 0; border: 1px solid #e3e9f1; border-radius: 9px; background: #f8fafc; padding: 13px; }
+      dt { color: #667991; font-size: .78rem; font-weight: 650; }
+      dd { overflow-wrap: anywhere; margin: 6px 0 0; color: #172b4d; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .94rem; }
+      .health { display: flex; align-items: center; gap: 8px; margin: 20px 0 0; color: #667991; font-size: .88rem; }
+      .health strong { color: #157347; }
+      .api-links { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-top: 20px; border-top: 1px solid #e7edf4; padding-top: 16px; }
+      a { color: #205e9b; font-size: .83rem; }
+      #updated { color: #667991; font-size: .78rem; }
+      @media (max-width: 560px) {
+        main { margin-top: 32px; }
+        .panel { padding: 16px; }
+        .panel-heading { align-items: flex-start; flex-direction: column; }
+        .runtime-grid { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header>
+        <p class="eyebrow">DevOps sample service</p>
+        <h1>Release Inspector</h1>
+        <p class="intro">
+          Inspect the version and runtime details reported by the Flask process serving this page.
+          In Kubernetes, each replica reports its own pod hostname and request count.
+        </p>
+      </header>
+
+      <section class="panel" aria-labelledby="runtime-title">
+        <div class="panel-heading">
+          <div>
+            <h2 id="runtime-title">Live runtime information</h2>
+            <span id="updated">Loading from the application API…</span>
+          </div>
+          <button id="refresh" type="button">Refresh details</button>
+        </div>
+
+        <dl class="runtime-grid">
+          <div class="runtime-item"><dt>Release version</dt><dd id="version">—</dd></div>
+          <div class="runtime-item"><dt>Environment</dt><dd id="environment">—</dd></div>
+          <div class="runtime-item"><dt>Instance hostname</dt><dd id="hostname">—</dd></div>
+          <div class="runtime-item"><dt>Python runtime</dt><dd id="python-version">—</dd></div>
+          <div class="runtime-item"><dt>Process uptime</dt><dd id="uptime">—</dd></div>
+          <div class="runtime-item"><dt>Requests served by this process</dt><dd id="requests">—</dd></div>
+        </dl>
+
+        <p class="health">Health endpoint: <strong id="health">checking</strong></p>
+        <nav class="api-links" aria-label="Application API">
+          <a href="/health">GET /health</a>
+          <a href="/version">GET /version</a>
+          <a href="/api/info">GET /api/info</a>
+          <a href="/api/diagnostics">GET /api/diagnostics</a>
+        </nav>
+      </section>
+    </main>
+    <script>
+      const field = id => document.getElementById(id);
+      const refreshButton = field("refresh");
+
+      async function refreshRuntimeInfo() {
+        refreshButton.disabled = true;
+        field("updated").textContent = "Reading current process details…";
+        field("health").textContent = "checking";
+
+        try {
+          const responses = await Promise.all([
+            fetch("/api/info", { cache: "no-store" }),
+            fetch("/api/diagnostics", { cache: "no-store" }),
+            fetch("/health", { cache: "no-store" })
+          ]);
+          if (responses.some(response => !response.ok)) {
+            throw new Error("One or more service endpoints returned an error.");
+          }
+
+          const [info, diagnostics, health] = await Promise.all(
+            responses.map(response => response.json())
+          );
+          field("version").textContent = info.version;
+          field("environment").textContent = info.environment;
+          field("hostname").textContent = info.hostname;
+          field("python-version").textContent = info.python_version;
+          field("uptime").textContent = `${diagnostics.uptime_seconds} seconds`;
+          field("requests").textContent = diagnostics.requests_served;
+          field("health").textContent = health.status;
+          field("updated").textContent = `Updated ${new Date().toLocaleTimeString()}`;
+        } catch (error) {
+          field("health").textContent = "unavailable";
+          field("updated").textContent = "Could not read runtime information. Retry the request.";
+        } finally {
+          refreshButton.disabled = false;
+        }
+      }
+
+      refreshButton.addEventListener("click", refreshRuntimeInfo);
+      refreshRuntimeInfo();
+    </script>
+  </body>
+</html>

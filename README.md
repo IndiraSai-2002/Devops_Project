@@ -74,11 +74,13 @@ The commands check Python, install virtual-environment support, create and activ
 curl http://127.0.0.1:5000/
 curl http://127.0.0.1:5000/health
 curl http://127.0.0.1:5000/version
+curl http://127.0.0.1:5000/api/info
+curl http://127.0.0.1:5000/api/diagnostics
 ```
 
-`/` is the welcome page; `/health` reports whether the app responds; `/version` identifies the running version. Stop the server with Ctrl+C. `requirements.txt` contains runtime dependencies; `requirements-dev.txt` adds test-only dependencies.
+`/` is the Release Inspector: it reads live runtime data from the app's API. `/health` reports whether the app responds; `/version` identifies the release; `/api/info` returns the app version, environment, instance hostname, and Python version; `/api/diagnostics` returns process uptime and requests served by that process. Set `APP_VERSION` and `APP_ENV` to change the reported release and environment. Stop the server with Ctrl+C. `requirements.txt` contains runtime dependencies; `requirements-dev.txt` adds test-only dependencies.
 
-The home route demonstrates the Flask service; the delivery workflow is implemented in `Jenkinsfile`, Docker, Kubernetes, and Terraform configuration. Flask maps each URL to a Python function, and `jsonify` returns machine-readable JSON. The tests use Flask's in-process test client, so no separate web server is needed to test route behavior.
+The delivery workflow is implemented in `Jenkinsfile`, Docker, Kubernetes, and Terraform configuration. The Jenkins build number is passed into the Docker image as `APP_VERSION`. Flask maps each URL to a Python function, and `jsonify` returns machine-readable JSON. The tests use Flask's in-process test client, so no separate web server is needed to test route behavior.
 
 ## Phase 2 — Git and GitHub
 

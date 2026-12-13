@@ -18,6 +18,9 @@ spec:
         - name: flask-app
           image: your-dockerhub-username/devops-flask:latest
           imagePullPolicy: Always
+          env:
+            - name: APP_ENV
+              value: kubernetes
           ports:
             - name: http
               containerPort: 5000

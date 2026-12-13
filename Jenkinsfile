@@ -42,6 +42,7 @@ pipeline {
             steps {
                 sh '''
                     docker build \
+                      --build-arg APP_VERSION="$BUILD_NUMBER" \
                       --tag "$DOCKERHUB_NAMESPACE/devops-flask:$BUILD_NUMBER" \
                       --tag "$DOCKERHUB_NAMESPACE/devops-flask:latest" \
                       .

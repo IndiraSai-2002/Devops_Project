@@ -24,7 +24,7 @@ Git records source changes. GitHub hosts the repository. Jenkins notices changes
 
 ## Technical view
 
-- The Flask application serves `/`, `/health`, and `/version` over HTTP port 5000.
+- The Flask application serves a runtime inspector at `/`, health and version endpoints, plus `/api/info` and `/api/diagnostics` over HTTP port 5000.
 - pytest uses Flask's test client; Jenkins fails the pipeline if tests fail.
 - Docker builds a Gunicorn-based image and tags each build with a Jenkins build number.
 - Kubernetes Deployment maintains three replicas, probes `/health`, and applies resource requests/limits.

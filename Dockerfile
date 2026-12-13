@@ -5,6 +5,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+ARG APP_VERSION=1.0.0
+ENV APP_VERSION=${APP_VERSION} \
+    APP_ENV=container
+
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
