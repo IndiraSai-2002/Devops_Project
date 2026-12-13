@@ -224,10 +224,12 @@ echo
 export GRAFANA_ADMIN_PASSWORD
 bash scripts/deploy-monitoring.sh
 unset GRAFANA_ADMIN_PASSWORD
-kubectl port-forward -n devops-monitoring service/grafana 3000:3000
+bash scripts/open-monitoring.sh
 ```
 
-Open `http://127.0.0.1:3000`, sign in as `admin` with the password you entered, and select the provisioned **DevOps Flask** dashboard. It shows request rate, p95 latency, and request status counts. Use `kubectl port-forward -n devops-monitoring service/prometheus 9090:9090` to inspect Prometheus targets. These demo manifests use ephemeral Prometheus storage and are not a production monitoring design. Remove them with `kubectl delete -f k8s/monitoring/grafana.yaml` and `kubectl delete -f k8s/monitoring/prometheus.yaml` when finished.
+The helper opens local forwards for the app (`8080`), Prometheus (`9090`), and Grafana (`3000`), generates a small stream of health requests, and waits for a nonzero Prometheus request-rate sample so the graphs have real data. Keep it running while viewing the dashboards; press Ctrl+C to close the forwards.
+
+Open `http://127.0.0.1:3000/d/devops-flask/devops-flask`, sign in as `admin` with the password you entered, and view the **DevOps Flask** dashboard. The graphs refresh every 10 seconds and show request rate, p95 latency, and request status counts. Open `http://127.0.0.1:9090/targets` to inspect Prometheus scraping. These demo manifests use ephemeral Prometheus storage and are not a production monitoring design. Remove them with `kubectl delete -f k8s/monitoring/grafana.yaml` and `kubectl delete -f k8s/monitoring/prometheus.yaml` when finished.
 
 To demonstrate a safe rolling update followed by rollback, deploy a different, known-good image tag in a test cluster:
 

@@ -71,6 +71,8 @@ data:
       ],
       "schemaVersion": 39,
       "title": "DevOps Flask",
+      "time": {"from": "now-15m", "to": "now"},
+      "refresh": "10s",
       "uid": "devops-flask",
       "version": 1
     }
