@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: devops-flask
+  labels:
+    app: devops-flask
+spec:
+  type: ClusterIP
+  selector:
+    app: devops-flask
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

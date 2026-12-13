@@ -1,0 +1,16 @@
+.git
+.gitignore
+.dockerignore
+.venv
+venv
+__pycache__
+*.py[cod]
+.pytest_cache
+tests
+terraform
+k8s
+docs
+scripts
+Jenkinsfile
+README.md
+requirements-dev.txt
