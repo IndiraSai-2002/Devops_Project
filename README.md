@@ -78,7 +78,7 @@ curl http://127.0.0.1:5000/version
 
 `/` is the welcome page; `/health` reports whether the app responds; `/version` identifies the running version. Stop the server with Ctrl+C. `requirements.txt` contains runtime dependencies; `requirements-dev.txt` adds test-only dependencies.
 
-The app is intentionally small: Flask maps each URL to a Python function, and `jsonify` returns machine-readable JSON. The tests use Flask's in-process test client, so no separate web server is needed to test route behavior.
+The home page displays the delivery flow and checks `/health` and `/version` in the browser. The diagram describes the intended pipeline; it does not claim that Jenkins, Docker Hub, or Kubernetes are running. Flask maps each URL to a Python function, and `jsonify` returns machine-readable JSON. The tests use Flask's in-process test client, so no separate web server is needed to test route behavior.
 
 ## Phase 2 — Git and GitHub
 

@@ -5,7 +5,11 @@ def test_home_page_returns_welcome_message():
     response = app.test_client().get("/")
 
     assert response.status_code == 200
-    assert b"DevOps Demo Application" in response.data
+    assert b"From a code change to a running app." in response.data
+    assert b"GitHub" in response.data
+    assert b"Jenkins" in response.data
+    assert b"Kubernetes" in response.data
+    assert b"Live application checks" in response.data
 
 
 def test_health_endpoint_returns_healthy_status():
