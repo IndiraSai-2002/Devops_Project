@@ -8,7 +8,7 @@ def test_home_page_loads_runtime_inspector():
 
     assert response.status_code == 200
     assert b"Release Inspector" in response.data
-    assert b"Refresh details" in response.data
+    assert b"Refresh live data" in response.data
 
 
 def test_health_endpoint_returns_healthy_status():
